@@ -1,0 +1,68 @@
+# 3-node CockroachDB v23.1 cluster + HAProxy load balancer
+# DB Console: http://localhost:8080   HAProxy stats: http://localhost:8404
+# App connects to: postgresql://root@localhost:26257/bank?sslmode=disable
+services:
+  roach1:
+    image: cockroachdb/cockroach:v23.1.30
+    hostname: roach1
+    container_name: roach1
+    command: start --insecure --join=roach1,roach2,roach3 --advertise-addr=roach1:26357 --listen-addr=0.0.0.0:26357 --sql-addr=0.0.0.0:26257 --http-addr=0.0.0.0:8080
+    ports: ["8080:8080"]
+    volumes: ["roach1-data:/cockroach/cockroach-data"]
+    networks: [crdb]
+
+  roach2:
+    image: cockroachdb/cockroach:v23.1.30
+    hostname: roach2
+    container_name: roach2
+    command: start --insecure --join=roach1,roach2,roach3 --advertise-addr=roach2:26357 --listen-addr=0.0.0.0:26357 --sql-addr=0.0.0.0:26257 --http-addr=0.0.0.0:8080
+    volumes: ["roach2-data:/cockroach/cockroach-data"]
+    networks: [crdb]
+    depends_on: [roach1]
+
+  roach3:
+    image: cockroachdb/cockroach:v23.1.30
+    hostname: roach3
+    container_name: roach3
+    command: start --insecure --join=roach1,roach2,roach3 --advertise-addr=roach3:26357 --listen-addr=0.0.0.0:26357 --sql-addr=0.0.0.0:26257 --http-addr=0.0.0.0:8080
+    volumes: ["roach3-data:/cockroach/cockroach-data"]
+    networks: [crdb]
+    depends_on: [roach1]
+
+  # One-shot job: initialise the cluster and create the schema
+  init:
+    image: cockroachdb/cockroach:v23.1.30
+    container_name: crdb-init
+    depends_on: [roach1, roach2, roach3]
+    volumes: ["./db/schema.sql:/schema.sql:ro"]
+    networks: [crdb]
+    restart: "no"
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        # 1) initialise the cluster (retry until the nodes are reachable; "already initialized" is fine)
+        until ./cockroach init --insecure --host=roach1:26357 2>&1 | grep -qE "initialized|already"; do
+          echo "waiting for nodes..."; sleep 2
+        done
+        # 2) wait until SQL is ready, then create the schema
+        until ./cockroach sql --insecure --host=roach1:26257 -e "select 1" >/dev/null 2>&1; do sleep 2; done
+        ./cockroach sql --insecure --host=roach1:26257 -f /schema.sql
+        echo "Cluster initialised and schema created."
+
+  haproxy:
+    image: haproxy:2.8
+    container_name: haproxy
+    depends_on: [roach1, roach2, roach3]
+    ports:
+      - "26257:26257"   # SQL entry point for the app
+      - "8404:8404"     # HAProxy stats page
+    volumes: ["./haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"]
+    networks: [crdb]
+
+volumes:
+  roach1-data:
+  roach2-data:
+  roach3-data:
+
+networks:
+  crdb:
