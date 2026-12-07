@@ -50,9 +50,6 @@ def run_transaction(fn):
         try:
             with pool.connection() as conn:   # commits on exit, rolls back on exception
                 return fn(conn)
-        except psycopg.OperationalError as e:         # node died / connection refused / pool timeout
-            last_err = e
-            bump("connection_failovers")
         except psycopg.errors.UniqueViolation as e:   # two requests with same key raced; retry -> sees existing row
             last_err = e
         except psycopg.Error as e:
@@ -60,6 +57,9 @@ def run_transaction(fn):
             if sqlstate.startswith("40"):             # 40001 retry txn, 40003 result unknown (safe: idempotent)
                 last_err = e
                 bump("serialization_retries")
+            elif isinstance(e, psycopg.OperationalError):  # node died / connection refused / pool timeout
+                last_err = e
+                bump("connection_failovers")
             else:
                 raise
         _sleep(attempt)

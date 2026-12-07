@@ -1,19 +1,36 @@
 """Concurrency stress test + correctness checks.
- 1. Many concurrent transfers (half of them between the SAME 2 accounts => forces serialization retries)
+ 0. Multiple concurrent account insertions (POST /accounts)
+ 1. Many concurrent transfers / transfer insertions (half between the SAME 2 accounts => serialization retries)
  2. Duplicate sends (same idempotency key sent 5x concurrently => must apply once)
  3. Verifies total money is unchanged and shows which DB node served each request.
 Usage: python scripts/stress.py [requests=500] [threads=50]"""
 import json, random, sys, uuid
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 import requests
 
 API = "http://localhost:8000"
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 500
 T = int(sys.argv[2]) if len(sys.argv) > 2 else 50
 ids = json.load(open("accounts.json"))
-before = requests.get(f"{API}/stats").json()["total_balance"]
 hot_a, hot_b = ids[0], ids[1]
+
+
+def create_acct(i):
+    try:
+        r = requests.post(f"{API}/accounts", json={"owner": f"stress_user_{i}", "balance": "0.00"}, timeout=30)
+        return r.status_code, r.json()
+    except Exception as e:
+        return 0, {"error": str(e)}
+
+
+with ThreadPoolExecutor(T) as ex:
+    ins = list(ex.map(create_acct, range(20)))
+ins_codes = Counter(c for c, _ in ins)
+print(f"[0] 20 concurrent account insertions, {T} threads -> status codes {dict(ins_codes)}")
+
+before = Decimal(requests.get(f"{API}/stats").json()["total_balance"])
 
 
 def send(key=None, a=None, b=None):
@@ -42,6 +59,6 @@ with ThreadPoolExecutor(5) as ex:
     dup = list(ex.map(lambda _: send(key=key, a=ids[2], b=ids[3]), range(5)))
 print(f"[2] same key sent 5x concurrently -> distinct transfer_ids: {len({b.get('transfer_id') for _, b in dup})} (must be 1)")
 
-after = requests.get(f"{API}/stats").json()["total_balance"]
+after = Decimal(requests.get(f"{API}/stats").json()["total_balance"])
 print(f"[3] total balance before={before} after={after} -> {'OK (conserved)' if before == after else 'MISMATCH!'}")
 print("    metrics:", requests.get(f"{API}/metrics").json())

@@ -52,7 +52,7 @@ curl localhost:8000/stats # total_balance must be unchanged
 Node utilisation: DB Console -> Metrics -> *SQL Queries* / *SQL Connections* per node (all 3 should show activity), and `requests served per DB node` printed by `stress.py`.
 
 ## Files
-`docker-compose.yml`, `haproxy.cfg`, `db/schema.sql`, `docs/erd.png`, `app/`, `scripts/`, `loadtest/`.
+`docker-compose.yml`, `haproxy.cfg`, `db/schema.sql`, `docs/erd.png`, `docs/Project_Report.pdf`, `docs/screenshots/`, `app/`, `scripts/`, `loadtest/`.
 
 ## ERD
 ```mermaid

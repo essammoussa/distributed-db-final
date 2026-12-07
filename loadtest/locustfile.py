@@ -9,7 +9,9 @@ HOT = IDS[:5]   # small hot set => contention => serialization retries
 
 class BankUser(HttpUser):
     wait_time = between(0.01, 0.1)
-    sent = []
+
+    def on_start(self):
+        self.sent = []
 
     @task(8)
     def transfer(self):
