@@ -57,7 +57,7 @@ def run_transaction(fn):
             if sqlstate.startswith("40"):             # 40001 retry txn, 40003 result unknown (safe: idempotent)
                 last_err = e
                 bump("serialization_retries")
-            elif isinstance(e, psycopg.OperationalError):  # node died / connection refused / pool timeout
+            elif isinstance(e, (psycopg.OperationalError, psycopg.InterfaceError)):  # node died / connection closed / pool timeout
                 last_err = e
                 bump("connection_failovers")
             else:

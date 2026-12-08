@@ -50,7 +50,7 @@ services:
         echo "Cluster initialised and schema created."
 
   haproxy:
-    image: haproxy:2.8
+    image: haproxy:3.4
     container_name: haproxy
     depends_on: [roach1, roach2, roach3]
     ports:

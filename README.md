@@ -8,14 +8,17 @@ Client/Locust -> FastAPI (pool) -> HAProxy :26257 -> roach1 | roach2 | roach3   
 ```
 
 ## Quick start
+Run all commands from the repository root (`cd distributed-bank`):
 ```bash
-docker compose up -d                 # 3 nodes + HAProxy + init job (creates DB & schema)
-docker logs crdb-init                # should end with "Cluster initialised and schema created."
+docker compose up -d                 # starts 3 nodes + HAProxy + init job (returns before init completes)
+docker logs -f crdb-init             # wait until it exits with "Cluster initialised and schema created."
+docker exec roach1 cockroach node status --insecure   # verify all 3 nodes are live (port 26357 is RPC; CLI uses 26257)
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 uvicorn app.main:app --port 8000     # API docs: http://localhost:8000/docs
 python scripts/seed.py 100 1000      # 100 accounts x 1000 -> accounts.json
 ```
+To stop and reset cluster state/volumes cleanly: `docker compose down -v`.
 UIs: DB Console http://localhost:8080 | HAProxy stats http://localhost:8404
 
 ## API
@@ -33,7 +36,7 @@ UIs: DB Console http://localhost:8080 | HAProxy stats http://localhost:8404
 |---|---|
 | Retry on serialization failure | `run_transaction` retries SQLSTATE `40001`/`40003` with exponential backoff + jitter |
 | Idempotent sends | client-supplied `idempotency_key` with `UNIQUE` constraint; replay returns the stored result; racing duplicates hit `UniqueViolation` -> retry -> see existing row |
-| Connection failover | `psycopg_pool` through HAProxy (health checks on `/health?ready=1`); on `OperationalError` the broken connection is discarded and the txn retried on a new connection to a live node |
+| Connection failover | `psycopg_pool` through HAProxy (health checks on `/health?ready=1`); on `OperationalError` / `InterfaceError` the broken connection is discarded and the txn retried on a new connection to a live node |
 
 ## Tests
 ```bash
