@@ -4,6 +4,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
 from .db import bump, metrics, pool, run_transaction
@@ -22,6 +23,11 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Distributed Bank (CockroachDB)", lifespan=lifespan)
+
+
+@app.get("/", include_in_schema=False)
+def root():
+    return RedirectResponse(url="/docs")
 
 
 class NewAccount(BaseModel):
